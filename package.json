@@ -1,6 +1,6 @@
 {
   "name": "@isokron/mcp-check",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "Grades an MCP server's tools/list against the MCP specification 2026-07-28, the Claude and ChatGPT directory rules, hidden-instruction patterns, schema quality and write-surface design. CLI, library, MCP server and GitHub Action.",
   "mcpName": "io.github.isokron-ai/mcp-check",
   "type": "module",

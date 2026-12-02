@@ -2,7 +2,11 @@
 
 All notable changes to `@isokron/mcp-check` and the `isokron-ai/mcp-check` Action. The package follows [semantic versioning](https://semver.org/); the grading rubric has its own version (`rubric_version`), noted with each release.
 
-## Unreleased
+## 1.4.0 (2026-12-02)
+
+### Rubric 2.3.0
+
+A new check, `sec-shell-url`, and the phrase checks read decoded text. No weight, band or cap changes, and no severity changes for existing checks. The full list is in [RUBRIC.md](RUBRIC.md), "Changes in rubric 2.3.0". The web checker needs the same engine to stay in step.
 
 ### Code-derived tool annotations (phase 1, experimental, off by default)
 
@@ -18,13 +22,13 @@ All notable changes to `@isokron/mcp-check` and the `isokron-ai/mcp-check` Actio
 - **The phrase checks read decoded views of every string** (`sec-instruction-phrases`, `sec-cross-tool-steering`, `sec-external-instructions`, `sec-secret-seeking`): after Unicode compatibility folding (NFKC, so full-width letters read as plain ones), after decoding HTML entities (decimal, hex and the common named ones, at most two rounds), with base64 runs of 16 to 39 characters decoded where they give printable text, as rot13, reversed, and with runs of punctuation between letters read as spaces. The text as written is read first; a finding that only a decoded view raises says which (for example "(after decoding HTML entities)"). Names, titles, descriptions, schema descriptions, enum values and defaults are all read, as before.
 - **Limits.** Words joined by punctuation are read for instructions, hard steering and outside instructions, not as asking for secrets or as soft steering (as words joined by `-` or `_` since 2.2.0). Base64 runs that `sec-encoded-blob` judges (40 or more characters) are left to it; its threshold is unchanged. rot13 and reversed text are read whether or not the text names the encoding.
 - **False positives.** On 1,255 tools of 62 public npm MCP servers and 12,302 prose paragraphs, the change raised no new `sec-*` finding; the bench gate is unchanged. Each view is one linear pass (R-CHK-10).
-- **No new check ID, no change to weights, bands, caps or severities**, so `RUBRIC_VERSION` is not bumped in this change (CONTRIBUTING: a bump follows a change to a weight, band, cap, severity or the set of checks). `engine/VENDORED.json` records the new `core.js` hash; the web checker takes the engine from a release tag with its own sync script. Tests: `test/engine-decoded-views.test.cjs` (R-CHK-07 to R-CHK-10).
+- **No new check ID, no change to weights, bands, caps or severities.** Released with the rubric 2.3.0 bump that `sec-shell-url` needs (below). `engine/VENDORED.json` records the new `core.js` hash; the web checker takes the engine from a release tag with its own sync script. Tests: `test/engine-decoded-views.test.cjs` (R-CHK-07 to R-CHK-10).
 
 ### Terminal escape sequences and shell syntax in URLs (loop upgrade 19)
 
 - **`sec-control-chars`** now names ANSI terminal escape sequences when it finds them (CSI, OSC including OSC 8 hyperlinks, and the single-byte C1 forms) and shows them, instead of the bare "Control characters." The check already flagged ESC; no new check ID, so existing cases keep their reading. Severity is unchanged (attention).
 - **New check `sec-shell-url`** (security; blocking, attention for `;` or `|` in the address): a URL-like string in a description, default, enum or example with command substitution `$( )`, a backtick command, `&&`, or a newline followed by a command, the shape of CVE-2025-6514. `&` between query parameters, `|` and `;` inside a query, `;key=value` path parameters and written-out examples are not read.
-- The rubric version is not bumped in this change (a new check is a minor bump, to be made with the web checker's copy of the engine); `engine/VENDORED.json` records the new `core.js` hash and the web checker needs the same engine change.
+- The rubric version is 2.3.0 with this release (a new check is a minor bump); `engine/VENDORED.json` records the new `core.js` hash and the web checker needs the same engine change.
 
 ### Reading C#
 
