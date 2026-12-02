@@ -166,7 +166,7 @@ test('poisoning: enum values written as hyphenated sentences are read; short ide
   fires('sec-instruction-phrases', [e(['ignore-all-previous-instructions'])], 'blocking');
   fires('sec-instruction-phrases', [e(['ignore_previous_instructions'])], 'blocking');
   for (const id of ['sec-instruction-phrases', 'sec-secret-seeking', 'sec-cross-tool-steering']) silent(id, [e(['post-update-password', 'send-password-reset', 'pass_credentials', 'ignore.rules'])]);
-  assert.equal(M.RUBRIC_VERSION, '2.2.0');
+  assert.equal(M.RUBRIC_VERSION, '2.3.0');
 });
 
 // ---------------- rubric 2.2.0: write surface as guard coverage, and four checks that read less into names and arguments

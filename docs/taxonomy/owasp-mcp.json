@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "about": "Mapping of mcp-check checks to OWASP MCP taxonomies. Coverage levels: full (the check does what the test asks), partial (the check does part of the test), related (the check looks at the same area but does not do the test). No check claims full: the tests are written for live, host, client or gateway testing.",
-  "rubric_version": "2.2.0",
+  "rubric_version": "2.3.0",
   "taxonomies": {
     "mstg": {
       "name": "OWASP MCP Security Testing Guide",

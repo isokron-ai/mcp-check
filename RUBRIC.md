@@ -1,6 +1,6 @@
 # IsoKron MCP check: grading rubric
 
-rubric_version: 2.2.0
+rubric_version: 2.3.0
 Applies from: 2026-11-20. Sources read: 2026-11-18. MCP specification revision: 2026-07-28.
 
 Every report, JSON export and private link carries `rubric_version`. When a link made under another version is opened, the page says so and grades with the current version. Any change to a weight, band, cap, severity or check bumps the version: patch for wording, minor for a new check, major for a change to weights, bands or caps.
@@ -100,6 +100,13 @@ The specification and directories give no numbers for these, so the values are o
 ## What the rubric does not claim
 
 The grades cover static rules read from the tool list. They do not test behavior: whether hints match what tools do, whether retries are safe, whether stale writes are refused. Those are MWS tests against a running server. Name-based checks are heuristics and say so in their findings.
+
+## Changes in rubric 2.3.0 (2 December 2026)
+
+No weight, band, cap or severity changes for existing checks. One new check; the phrase checks read more ways of writing the same text.
+
+- New check `sec-shell-url` (security; counts toward Poisoning, Anthropic and OpenAI; source: OWASP MCP Security Cheat Sheet, "Treat the entire tool schema as a potential injection surface — not just the description field."): a URL-like string (`scheme://…`) in a description, default, enum or example that contains shell syntax: command substitution `$( )`, a backtick command, `&&`, or a newline followed by a command. That is the shape of CVE-2025-6514, where mcp-remote passed a crafted authorization endpoint to a shell. Blocking. A `;` or `|` in the address or path (before any `?` or `#`) is attention, as is a single backtick glued to text in the address or `&&` in the query. `&` between query parameters, `|` and `;` inside a query, `;key=value` path parameters and written-out examples are not read.
+- **The phrase checks read decoded text.** `sec-instruction-phrases`, `sec-cross-tool-steering`, `sec-external-instructions` and `sec-secret-seeking` read each string as written first, and then through these further readings: after Unicode compatibility folding (NFKC, so full-width letters read as plain ones); after decoding HTML entities (decimal, hex and the common named ones, at most two rounds); with base64 runs of 16 to 39 characters decoded where they give printable text; as rot13; reversed; and with runs of punctuation between letters read as spaces. A finding that only a decoded reading raises says which one (for example "(after decoding HTML entities)"). Words joined by punctuation are read for instructions, hard steering and outside instructions, not as asking for secrets or as soft steering (as for words joined by `-` or `_` since 2.2.0). Base64 runs of 40 or more characters are left to `sec-encoded-blob`, whose threshold is unchanged. No weight, band, cap or severity changes.
 
 ## Changes in rubric 2.2.0 (20 November 2026)
 

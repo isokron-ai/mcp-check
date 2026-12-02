@@ -175,7 +175,7 @@ With `badge: true`, on `push`, `schedule` and `workflow_dispatch` runs of the de
     "message": "Claude A · ChatGPT A · spec A",
     "color": "brightgreen",
     "cacheSeconds": 3600,
-    "rubric_version": "2.2.0",
+    "rubric_version": "2.3.0",
     "date": "2026-11-18",
     "grades": { "spec": "A", "anthropic": "A", "openai": "A", "security": "A", "quality": "B" },
     "catalog_hash": "…",
