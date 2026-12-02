@@ -15,7 +15,7 @@ One engine, four ways to run it:
 | **GitHub Action** | `uses: isokron-ai/mcp-check@v1`: zero-config (reads your source, runs nothing), job summary, SARIF for code scanning, a gate, a README badge and an optional PR comment. |
 | **MCP server** | `npx @isokron/mcp-check serve`: coding agents grade the server they are building. |
 
-All four run the same file, [`engine/core.js`](engine/core.js), under the published [rubric](RUBRIC.md) (`rubric_version` 2.2.0). It reads only the JSON it is given: no network access, nothing stored.
+All four run the same file, [`engine/core.js`](engine/core.js), under the published [rubric](RUBRIC.md) (`rubric_version` 2.3.0). It reads only the JSON it is given: no network access, nothing stored.
 
 ## Command line
 
@@ -171,7 +171,7 @@ Output of `npm run dogfood`, which lists this server's own tools over MCP and gr
 | Schema and description quality | A | 100 | 0 | 0 | 0 | |
 | Write-surface design | no grade | | | | | Advice only, not graded. Every tool declares readOnlyHint: true or is named as a read, so there is no write surface. |
 
-Rubric 2.2.0, 3 tools, catalog hash `3b6986dcdac856b5a8baaf4836be4c726f8076da7bca547fe4e186931cf02919`.
+Rubric 2.3.0, 3 tools, catalog hash `3b6986dcdac856b5a8baaf4836be4c726f8076da7bca547fe4e186931cf02919`.
 
 ## What it checks
 

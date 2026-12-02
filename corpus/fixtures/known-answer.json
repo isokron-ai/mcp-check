@@ -1,7 +1,7 @@
 {
   "format": "isokron-mcp-check-scan-static-control/1",
   "control": "known-answer",
-  "rubric_version": "2.2.0",
+  "rubric_version": "2.3.0",
   "answer": {
     "tool_count": 2,
     "catalog_hash": "840c0ab9c34a34fb824f0bb8e9304c52a0c869ad88bce244975b28d39287a2a6",

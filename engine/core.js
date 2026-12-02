@@ -18,7 +18,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
 
-  const RUBRIC_VERSION = '2.2.0';
+  const RUBRIC_VERSION = '2.3.0';
   const REPORT_SCHEMA = 'isokron-mcp-check-report/2';
   const SPEC_VERSION = '2026-07-28';
   const SOURCES_READ = '2026-11-18';
