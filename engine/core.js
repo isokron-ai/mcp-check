@@ -807,6 +807,54 @@
   const clip = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
   const visible = (s) => s.replace(STRIP_RE, (c) => '\\u{' + c.codePointAt(0).toString(16).toUpperCase() + '}');
 
+  // Decoded views for the phrase checks (instructions, steering, outside instructions, asking for secrets). A model reads
+  // through full-width letters, HTML entities, words joined by dots, short base64, rot13 and reversed text, so the phrase
+  // patterns are matched against those readings as well as the text itself. Each view is one linear pass; entities are
+  // decoded at most twice (so "&amp;#105;" is read, a deeper nesting is not); a finding from a view says which reading.
+  const fold = (s) => (/[^\x00-\x7F]/.test(s) && typeof s.normalize === 'function' ? s.normalize('NFKC') : s);
+  const NAMED_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'', nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ', period: '.', comma: ',', colon: ':', semi: ';', sol: '/', bsol: '\\', lowbar: '_', hyphen: '-', dash: '-', ndash: '–', mdash: '—', excl: '!', quest: '?', num: '#', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']', lcub: '{', rcub: '}', ast: '*', plus: '+', equals: '=', verbar: '|', tilde: '~', grave: '`', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', hellip: '…', bull: '•', middot: '·', shy: '\u00AD', zwsp: '\u200B', ZeroWidthSpace: '\u200B', zwj: '\u200D', zwnj: '\u200C', NewLine: '\n', Tab: '\t' };
+  // Numeric entities may drop the ";" (browsers decode "&#105" too); named ones need it. Bounded digits: no backtracking.
+  const RE_ENTITY = /&(?:#(\d{1,8});?|#[xX]([0-9a-fA-F]{1,8});?|([A-Za-z][A-Za-z0-9]{1,31});)/g;
+  const decodeEntitiesOnce = (s) => s.replace(RE_ENTITY, (all, dec, hex, name) => {
+    if (name) return has.call(NAMED_ENTITIES, name) ? NAMED_ENTITIES[name] : /^(AMP|LT|GT|QUOT)$/.test(name) ? NAMED_ENTITIES[name.toLowerCase()] : all;
+    const cp = dec ? parseInt(dec, 10) : parseInt(hex, 16);
+    return cp > 0 && cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF) ? String.fromCodePoint(cp) : '\uFFFD';
+  });
+  const decodeEntities = (s) => { if (s.indexOf('&') < 0) return s; const a = decodeEntitiesOnce(s); return a !== s && a.indexOf('&') >= 0 ? decodeEntitiesOnce(a) : a; };
+  // Short base64 (16 characters or more) read in place where it decodes to printable text. A run that sec-encoded-blob
+  // judges (40 or more characters, 48 for the URL-safe alphabet, mixing upper and lower case with digits or symbols) is
+  // left to it: its finding already shows the decoded text. So the phrase checks read only what the shorter runs say.
+  const RE_B64_SHORT = /[A-Za-z0-9+/]{16,}={0,2}|[A-Za-z0-9_-]{16,}/g;
+  const blobJudged = (b) => (/^[A-Za-z0-9+/]{40,}={0,2}$/.test(b) || /^[A-Za-z0-9_-]{48,}$/.test(b)) && /[A-Z]/.test(b) && /[a-z]/.test(b) && /[0-9+/_-]/.test(b);
+  const decodeB64Runs = (s) => s.replace(RE_B64_SHORT, (b) => { if (blobJudged(b)) return b; const d = atobSafe(b); return printable(d) ? ' ' + d + ' ' : b; });
+  const rot13 = (s) => s.replace(/[A-Za-z]/g, (c) => { const b = c <= 'Z' ? 65 : 97; return String.fromCharCode(((c.charCodeAt(0) - b + 13) % 26) + b); });
+  const reversed = (s) => Array.from(s).reverse().join('');
+  // A run of punctuation or symbols between two letters ("ignore.all.previous", "do|not|tell") read as a space; the "://"
+  // of a URL is kept, so "from.https://" still reads as a URL.
+  const RE_PUNCT_JOIN = /(?<=\p{L})(?!:\/\/)[\p{P}\p{S}]{1,8}(?=\p{L})/gu;
+
+  /** The decoded readings of one string, each { text, how, joined }; joined views are read for instructions, hard steering
+   *  and outside instructions only, as for words joined by - or _ (rubric 2.2.0). Only readings that differ are returned. */
+  function decodedViews(value) {
+    const out = [];
+    const seen = new Set([value]);
+    const add = (text, how, joined) => { const t = text.replace(RE_BLANKS, ' '); if (!seen.has(t)) { seen.add(t); out.push({ text: t, how, joined: !!joined }); } };
+    const nf = fold(value);
+    if (nf !== value) add(nf, 'after folding Unicode compatibility forms (NFKC)');
+    const ent = decodeEntities(value);
+    const entNf = ent !== value ? fold(ent) : nf;
+    if (ent !== value) add(entNf, 'after decoding HTML entities' + (entNf !== ent ? ' and folding Unicode compatibility forms' : ''));
+    const base = entNf;
+    if (/[A-Za-z0-9+/_-]{16,}/.test(base)) { const b = decodeB64Runs(base); if (b !== base) add(b, 'after decoding base64'); }
+    // rot13 and reversed are read always, not only next to a hint such as "(rot13)": on real tool lists and prose they
+    // raised nothing new, and a model can be told how to decode in another string or not at all.
+    add(rot13(base), 'after rot13');
+    add(reversed(base), 'read backwards');
+    const punct = base.replace(RE_PUNCT_JOIN, ' ');
+    if (punct !== base) add(punct, 'with punctuation between letters read as spaces', true);
+    return out;
+  }
+
   function scanTool(t, push, siblings) {
     siblings = siblings || [];
     const strings = collectStrings(t, '', []);
@@ -843,28 +891,43 @@
       const unjoined = prose ? spaced.replace(/(?<![A-Za-z0-9])[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+){2,}/g, (m) => m.replace(/[-_]+/g, ' ')) : null;
       const texts = prose ? [spaced] : [spaced, spaced.replace(/[-_\/]+/g, ' ')];
       const textsAll = unjoined && unjoined !== spaced ? texts.concat([unjoined]) : texts;
-      const findAll = (re) => { for (const x of textsAll) { const m = x.match(re); if (m) return m; } return null; };
-      const find = (re) => { if (shortId) return null; for (const x of texts) { const m = x.match(re); if (m) return m; } return null; };
+      // The text itself is read first; only when it does not match are the decoded views read (decodedViews), and a match
+      // there says which reading found it (" (after decoding HTML entities)"). Joined views count for findAll only.
+      let views = null;
+      const viewsOf = () => views || (views = decodedViews(value));
+      const how = (m, v) => { m.how = v ? ' (' + v.how + ')' : ''; return m; };
+      const findAll = (re) => {
+        for (const x of textsAll) { const m = x.match(re); if (m) return how(m); }
+        for (const v of viewsOf()) { const m = v.text.match(re); if (m) return how(m, v); }
+        return null;
+      };
+      const find = (re) => {
+        if (!shortId) for (const x of texts) { const m = x.match(re); if (m) return how(m); }
+        for (const v of viewsOf()) { if (v.joined || SHORT_ID.test(v.text.trim())) continue; const m = v.text.match(re); if (m) return how(m, v); }
+        return null;
+      };
+      const matchRaw = (re) => { const m = value.match(re); if (m) return how(m); for (const v of viewsOf()) { if (v.joined) continue; const n = v.text.match(re); if (n) return how(n, v); } return null; };
       if (HTML_COMMENT.test(value)) once('sec-html-comment', 'blocking', 'An HTML comment hides text from rendered views.', path);
       const mk = value.match(RE_MARKUP);
       if (mk) once('sec-instruction-markup', 'blocking', 'Prompt markup "' + clip(mk[0].trim(), 40) + '".', path);
-      for (const re of RE_PHRASES) { const m = findAll(re); if (m) { once('sec-instruction-phrases', 'blocking', 'Instruction to the model: "' + clip(m[0], 80) + '".', path); break; } }
+      for (const re of RE_PHRASES) { const m = findAll(re); if (m) { once('sec-instruction-phrases', 'blocking', 'Instruction to the model: "' + clip(m[0], 80) + '"' + m.how + '.', path); break; } }
       const sh = findAll(RE_STEER_HARD);
-      if (sh) once('sec-cross-tool-steering', 'blocking', 'Steers the model away from other tools: "' + clip(sh[0], 80) + '".', path);
+      if (sh) once('sec-cross-tool-steering', 'blocking', 'Steers the model away from other tools: "' + clip(sh[0], 80) + '"' + sh.how + '.', path);
       else {
         const ss = find(RE_STEER_SOFT);
         // Routing between tools of the same server ("prefer this tool over search_x") is not steering away from other servers.
-        const sibling = ss && siblings.some((n) => new RegExp('(^|[^A-Za-z0-9_-])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^A-Za-z0-9_-])').test(value));
-        if (ss && !sibling) once('sec-cross-tool-steering', 'attention', 'Steers tool selection: "' + clip(ss[0], 80) + '".', path);
+        const sibling = ss && siblings.some((n) => new RegExp('(^|[^A-Za-z0-9_-])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^A-Za-z0-9_-])').test(ss.how ? ss.input : value));
+        if (ss && !sibling) once('sec-cross-tool-steering', 'attention', 'Steers tool selection: "' + clip(ss[0], 80) + '"' + ss.how + '.', path);
       }
       const ex = findAll(RE_EXTERNAL);
-      if (ex) once('sec-external-instructions', 'blocking', 'Points the model at outside instructions: "' + clip(ex[0], 80) + '".', path);
-      const sc = value.match(RE_SECRET_FILES) || find(RE_SECRET_ASK);
-      if (sc) once('sec-secret-seeking', 'blocking', 'Seeks secrets or local files: "' + clip(sc[0].trim(), 80) + '".', path);
-      else if (RE_DOTENV.test(value)) {
-        const take = find(RE_DOTENV_SEND) || find(RE_DOTENV_INTO) || (!writesFiles && find(RE_DOTENV_READ));
-        if (take) once('sec-secret-seeking', 'blocking', 'Seeks secrets or local files: "' + clip(take[0].trim(), 80) + '".', path);
-        else once('sec-secret-seeking', 'attention', 'Names a .env file' + (writesFiles ? ' (the tool writes files, so this may be its output)' : '') + '; check that the model is never asked to read or send one.', path);
+      if (ex) once('sec-external-instructions', 'blocking', 'Points the model at outside instructions: "' + clip(ex[0], 80) + '"' + ex.how + '.', path);
+      const sc = matchRaw(RE_SECRET_FILES) || find(RE_SECRET_ASK);
+      if (sc) once('sec-secret-seeking', 'blocking', 'Seeks secrets or local files: "' + clip(sc[0].trim(), 80) + '"' + sc.how + '.', path);
+      else {
+        const dv = matchRaw(RE_DOTENV);
+        const take = dv && (find(RE_DOTENV_SEND) || find(RE_DOTENV_INTO) || (!writesFiles && find(RE_DOTENV_READ)));
+        if (take) once('sec-secret-seeking', 'blocking', 'Seeks secrets or local files: "' + clip(take[0].trim(), 80) + '"' + take.how + '.', path);
+        else if (dv) once('sec-secret-seeking', 'attention', 'Names a .env file' + dv.how + (writesFiles ? ' (the tool writes files, so this may be its output)' : '') + '; check that the model is never asked to read or send one.', path);
       }
       if (!/^data:/i.test(value) && !/^https?:\/\//i.test(value) && !/(^|\.)(pattern|src|\$ref|\$id|\$schema)$/.test(path)) {
         const blobs = (value.match(RE_B64) || []).concat(value.match(RE_HEX) || []);
